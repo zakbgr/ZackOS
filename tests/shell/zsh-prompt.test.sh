@@ -25,12 +25,15 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 SYM='❯'; ASYM='>'
 if [[ "$(id -u)" -eq 0 ]]; then SYM='#'; ASYM='#'; fi
 
+# Interactive zsh re-reads COLUMNS from the terminal at startup, so a COLUMNS exported through
+# the environment is not reliable (on a real tty it is overwritten). The width is therefore set
+# INSIDE the running zsh, after startup and right before the prompt hook: ZP_COLUMNS=<n>.
 # render <dir> <exit-status> [extra env assignments...]: the expanded prompt, as zsh draws it.
 render() {
     local dir="$1" rc="$2"
     shift 2
-    env -i HOME="${HOME}" PATH="${PATH}" LANG=C.UTF-8 LC_ALL=C.UTF-8 COLUMNS=100 "$@" \
-        zsh -f -i -c "source '${ZDIR}/zackos.zsh'; cd -- '${dir}'; _zackos_prompt_precmd; (exit ${rc}); print -r -- \"\${(%)PROMPT}\"" 2>&1
+    env -i HOME="${HOME}" PATH="${PATH}" LANG=C.UTF-8 LC_ALL=C.UTF-8 "$@" \
+        zsh -f -i -c "source '${ZDIR}/zackos.zsh'; cd -- '${dir}'; COLUMNS=\${ZP_COLUMNS:-100}; _zackos_prompt_precmd; (exit ${rc}); print -r -- \"\${(%)PROMPT}\"" 2>&1
 }
 # plain: drop SGR sequences, leaving what the eye sees.
 plain() { sed -e $'s/\x1b\\[[0-9;]*m//g'; }
@@ -55,7 +58,7 @@ mkdir -p "${deep}"
 assert_contains "$(plain <<<"$(render "${deep}" 0)")" "…/d/e" "deep path shortened to its last two components"
 
 # non-UTF-8 locale falls back to ASCII
-asc="$(env -i HOME="${HOME}" PATH="${PATH}" LANG=C LC_ALL=C COLUMNS=100 zsh -f -i -c "source '${ZDIR}/zackos.zsh'; cd '${T_TMP}/plain'; _zackos_prompt_precmd; print -r -- \"\${(%)PROMPT}\"" 2>&1 | sed -e $'s/\x1b\\[[0-9;]*m//g')"
+asc="$(env -i HOME="${HOME}" PATH="${PATH}" LANG=C LC_ALL=C zsh -f -i -c "source '${ZDIR}/zackos.zsh'; cd '${T_TMP}/plain'; COLUMNS=100; _zackos_prompt_precmd; print -r -- \"\${(%)PROMPT}\"" 2>&1 | sed -e $'s/\x1b\\[[0-9;]*m//g')"
 assert_eq "${T_TMP}/plain ${ASYM} " "${asc}" "C locale uses an ASCII symbol"
 
 # --- width safety: every escape is inside %{ %} ---------------------------------------------
@@ -145,7 +148,7 @@ if [[ "${HAVE_GIT}" -eq 1 ]]; then
     out="$(plain <<<"$(render "${R}" 0 PROMPT_SUBST_TEST=1)")"
     assert_contains "${out}" 'feat/100%-x' "percent in a branch name shown literally"
     assert_no_path "${R}/PWNED" "branch name cannot run code"
-    sub="$(env -i HOME="${HOME}" PATH="${PATH}" LC_ALL=C.UTF-8 COLUMNS=100 zsh -f -i -c "setopt PROMPT_SUBST; source '${ZDIR}/zackos.zsh'; cd '${R}'; _zackos_prompt_precmd; print -r -- \"\${(e)\${(%)PROMPT}}\"" 2>&1)"
+    sub="$(env -i HOME="${HOME}" PATH="${PATH}" LC_ALL=C.UTF-8 zsh -f -i -c "setopt PROMPT_SUBST; source '${ZDIR}/zackos.zsh'; cd '${R}'; COLUMNS=100; _zackos_prompt_precmd; print -r -- \"\${(e)\${(%)PROMPT}}\"" 2>&1)"
     assert_no_path "${R}/PWNED" "even with PROMPT_SUBST the branch name cannot run code"
     : "${sub}"
     git -C "${R}" checkout -q main
@@ -156,8 +159,15 @@ if [[ "${HAVE_GIT}" -eq 1 ]]; then
     git -C "${R}" checkout -q main
 
     # narrow terminal: no git segment
-    out="$(plain <<<"$(render "${R}" 0 COLUMNS=40)")"
-    assert_eq "${R} ${SYM} " "${out}" "narrow terminal omits the git segment"
+    out="$(plain <<<"$(render "${R}" 0 ZP_COLUMNS=40)")"
+    assert_eq "${R} ${SYM} " "${out}" "narrow terminal (40 columns) omits the git segment"
+    assert_eq "${R} ${SYM} " "$(plain <<<"$(render "${R}" 0 ZP_COLUMNS=49)")" "49 columns (just under the limit) omits the git segment"
+    assert_eq "${R} main ${SYM} " "$(plain <<<"$(render "${R}" 0 ZP_COLUMNS=50)")" "50 columns (the limit) shows the git segment"
+    assert_eq "${R} main ${SYM} " "$(plain <<<"$(render "${R}" 0 ZP_COLUMNS=80)")" "80 columns shows the git segment"
+    assert_eq "${R} main ${SYM} " "$(plain <<<"$(render "${R}" 0 ZP_COLUMNS=100)")" "100 columns shows the git segment"
+    # Control: the old way (exporting COLUMNS) is overridden by a real terminal, which is why
+    # it must not be used to simulate width. Here we only prove the in-process value is what counts.
+    assert_eq "${R} ${SYM} " "$(plain <<<"$(render "${R}" 0 COLUMNS=200 ZP_COLUMNS=40)")" "in-process width wins over an exported COLUMNS"
 
     # knobs
     assert_eq "${R} ${SYM} " "$(plain <<<"$(render "${R}" 0 ZACKOS_PROMPT_GIT=off)")" "ZACKOS_PROMPT_GIT=off"
@@ -172,7 +182,7 @@ if [[ "${HAVE_GIT}" -eq 1 ]]; then
     # git absent from PATH: prompt still works, segment omitted
     mkdir -p "${T_TMP}/nogit"
     ZSH_BIN="$(command -v zsh)"
-    out="$(env -i HOME="${HOME}" PATH="${T_TMP}/nogit" LC_ALL=C.UTF-8 COLUMNS=100 "${ZSH_BIN}" -f -i -c "source '${ZDIR}/zackos.zsh'; cd '${R}'; _zackos_prompt_precmd; print -r -- \"\${(%)PROMPT}\"" 2>&1 | sed -e $'s/\x1b\\[[0-9;]*m//g')"
+    out="$(env -i HOME="${HOME}" PATH="${T_TMP}/nogit" LC_ALL=C.UTF-8 "${ZSH_BIN}" -f -i -c "source '${ZDIR}/zackos.zsh'; cd '${R}'; COLUMNS=100; _zackos_prompt_precmd; print -r -- \"\${(%)PROMPT}\"" 2>&1 | sed -e $'s/\x1b\\[[0-9;]*m//g')"
     assert_eq "${R} main ${SYM} " "${out}" "git not installed: branch still read from .git/HEAD, no error"
 fi
 
