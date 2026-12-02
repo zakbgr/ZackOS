@@ -86,7 +86,10 @@ pty() { # <cols> <command...>: run the command on a PTY of that width, return it
     shift
     as_user script -qec "/tmp/pty-run.sh ${cols} $*" /dev/null
 }
+# "script" is not in every minimal image; ask dnf5 for whichever package ships the file.
+command -v script >/dev/null 2>&1 || dnf5 -y install /usr/bin/script >/dev/null 2>&1
 if command -v script >/dev/null 2>&1; then
+    echo "   PTY tool: $(command -v script) ($(rpm -qf "$(command -v script)" 2>/dev/null))"
     # Controls: the PTY helper must really propagate failures and really check the width.
     pty 120 false >/dev/null 2>&1; rc=$?
     if ((rc == 1)); then record "T2e-0a control: script propagates the child's exit status" PASS "(false -> rc 1)"; else record "T2e-0a control: script propagates the child's exit status" FAIL "rc=${rc}"; fi
