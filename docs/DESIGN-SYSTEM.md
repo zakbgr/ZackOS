@@ -40,6 +40,8 @@ Run `python3 scripts/render-theme.py --report`. Current ratios: text on backgrou
 | `modules/waybar/files/.config/waybar/zackos-theme.css` | `waybar.css.tmpl` | Waybar, via `@import` |
 | `modules/rofi/files/.config/rofi/zackos-theme.rasi` | `rofi.rasi.tmpl` | Rofi, via `@import` |
 | `modules/nvim/files/.config/nvim/lua/zackos/palette.lua` | `nvim-palette.lua.tmpl` | Neovim, via `require("zackos.palette")` |
+| `modules/zsh/files/.config/zackos/zsh/zackos-theme.zsh` | `zsh-theme.zsh.tmpl` | Zsh prompt colors (`ZACKOS_FG_*`), see [TERMINAL.md](TERMINAL.md) |
+| `modules/fastfetch/files/.config/fastfetch/config.jsonc` | `fastfetch.jsonc.tmpl` | Fastfetch logo, colors and modules |
 
 The mapping is in `design/targets.toml`. These are fragments only: the main configs that include them arrive in Phases 3 to 7. None of them is installed to your home directory yet.
 
