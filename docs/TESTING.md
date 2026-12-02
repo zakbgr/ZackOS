@@ -8,7 +8,7 @@ Constraint: development happens without access to the target machine. Anything t
 bash tests/run.sh
 ```
 
-This runs: the generated-files sync check, the package manifest check, 21 Python unit tests, the shell tests (log, detect, preflight, backup, pkg, repo, priv, modules, module content, CLI) and shellcheck if installed. Everything runs in temporary directories with a fake root, so it never touches your real `$HOME` or system. It needs only `bash`, `python3` (3.11+) and standard coreutils. `shellcheck` is optional.
+This runs: the generated-files sync check, the package manifest check, 30 Python unit tests, the shell tests (log, detect, preflight, backup, pkg, repo, priv, modules, module content, CLI, Zsh prompt) and shellcheck if installed. Everything runs in temporary directories with a fake root, so it never touches your real `$HOME` or system. It needs only `bash`, `python3` (3.11+) and standard coreutils. `shellcheck` is optional.
 
 In Phase 2 these ran in a generic Linux sandbox (not Fedora, not the ThinkPad) and passed. They have **not** been run on your machine yet; please run them and report the output.
 
@@ -38,6 +38,10 @@ Generated files: 8 up to date. Package manifest: valid (10 packages). shellcheck
 - Dolphin footprint (informational): `dnf5 --assumeno install dolphin` in a minimal container pulls 510 packages (about 371 MiB download); on GNOME fewer will be needed, so Dolphin stays optional.
 
 Fake binaries prove the ZackOS logic; only the Fedora 44 runs count as evidence about DNF5. These runs found three real bugs that the generic-Linux suite could not: dnf5 does not expand `\t` in `--queryformat`, and `cmp` and `diff` (diffutils) cannot be assumed present. All three are fixed with regression tests. PackageKit (needs systemd/D-Bus) and the real COPR cannot be proven in a container; PackageKit is reported as SKIP and is not claimed. The CI scripts refuse to run outside a disposable `fedora:44` container.
+
+## Phase 4 status (terminal experience)
+
+Local: 30 Python tests and 11 shell suites pass, including `tests/shell/zsh-prompt.test.sh` (39 assertions with real zsh and git, as root and non-root). Fedora 44 CI has a separate job, `tests/terminal/fedora44.sh`, which runs the shipped Fastfetch, Zsh and Kitty files against the real Fedora programs as an unprivileged user (15 pass, 0 fail, 1 skip at `11b0433`), with negative controls so that "accepted" means something. It does not touch DNF5 logic. Details and limits: [TERMINAL.md](TERMINAL.md).
 
 ## Test levels
 

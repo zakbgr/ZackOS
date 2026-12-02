@@ -89,9 +89,9 @@ echo "   control: ${bad//$'\n'/ | }"
 for f in kitty.conf zackos-theme.conf; do
     good="$(kitty_check "${M}/kitty/files/.config/kitty/${f}")"
     echo "   ${f}: ${good//$'\n'/ | }"
-    if ! grep -qE '^BAD [1-9]' <<<"${bad}"; then
+    if ! grep -qiE 'ignoring|^BAD [1-9]' <<<"${bad}"; then
         record "T3 kitty parses ${f}" SKIP "control config was not flagged, so nothing is claimed"
-    elif grep -qE '^BAD 0' <<<"${good}" && ! grep -qiE 'traceback|error' <<<"${good}"; then
+    elif grep -qE '^BAD 0' <<<"${good}" && ! grep -qiE 'ignoring|traceback|error' <<<"${good}"; then
         record "T3 kitty parses ${f}" PASS "(a bogus option IS flagged; ${f} has no bad lines)"
     else
         record "T3 kitty parses ${f}" FAIL "${good//$'\n'/ | }"

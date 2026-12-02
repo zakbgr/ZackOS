@@ -2,7 +2,7 @@
 
 > A keyboard-first, Matrix-inspired Linux desktop environment for Fedora, delivered as a reproducible, reversible set of user-level configurations.
 
-**Status: Phase 2 — design system and shared library.** The repository contains documentation, the design system with generated theme fragments, and a tested shell library. It contains no installer, and nothing in it modifies your system. See [ROADMAP.md](ROADMAP.md).
+**Status: Phase 4 (terminal experience) in review.** Phases 1 to 3 are merged: documentation, the design system with generated theme fragments, a tested shell library, and a dry-run-by-default module installer. Nothing modifies your system unless you pass `--apply`. See [ROADMAP.md](ROADMAP.md).
 
 ## What is ZackOS?
 
@@ -46,8 +46,9 @@ Fedora 44 availability of these is **not assumed**. Hyprland is not in Fedora's 
 | Document | Purpose |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Repository layout, configuration management, installation safety, backup and rollback |
-| [ROADMAP.md](ROADMAP.md) | The 10 phases and their exit criteria |
+| [ROADMAP.md](ROADMAP.md) | The 11 phases and their exit criteria |
 | [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) | Palette, generated files, regeneration |
+| [docs/TERMINAL.md](docs/TERMINAL.md) | Zsh prompt, Fastfetch, Kitty, ANSI black caveat, verification |
 | [docs/decisions/](docs/decisions/) | Architecture decision records |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licenses of fonts, icons, wallpapers and other assets |
 | [docs/TESTING.md](docs/TESTING.md) | Testing strategy |
