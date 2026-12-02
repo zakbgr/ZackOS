@@ -65,6 +65,47 @@ else
     record "T2b prompt test suite with Fedora's zsh and git" FAIL
     sed 's/^/   | /' /tmp/prompt.out | tail -30
 fi
+# Regression for PR #6: interactive zsh re-reads COLUMNS from the terminal, so the prompt test must
+# also run on a real pseudo-terminal. util-linux "script" allocates a PTY (/dev/ptmx) and runs the
+# command on its slave side; "-e" makes script exit with the child's status. Inside the PTY the
+# wrapper sets the size with stty and refuses to run unless "stty size" reports exactly 30 rows x
+# 120 columns (exit 97), so the test can never silently run at another width.
+cat >/tmp/pty-run.sh <<'PTY'
+#!/bin/bash
+want_cols="$1"; shift
+stty rows 30 cols "${PTY_SET_COLS:-${want_cols}}" || exit 96   # PTY_SET_COLS only for the negative control
+[[ -t 0 && -t 1 ]] || { echo "not a terminal" >&2; exit 95; }
+got="$(stty size)"
+echo "PTY size (rows cols): ${got}"
+[[ "${got}" == "30 ${want_cols}" ]] || { echo "PTY width is not ${want_cols}" >&2; exit 97; }
+exec "$@"
+PTY
+chmod a+rx /tmp/pty-run.sh
+pty() { # <cols> <command...>: run the command on a PTY of that width, return its exit status
+    local cols="$1"
+    shift
+    as_user script -qec "/tmp/pty-run.sh ${cols} $*" /dev/null
+}
+if command -v script >/dev/null 2>&1; then
+    # Controls: the PTY helper must really propagate failures and really check the width.
+    pty 120 false >/dev/null 2>&1; rc=$?
+    if ((rc == 1)); then record "T2e-0a control: script propagates the child's exit status" PASS "(false -> rc 1)"; else record "T2e-0a control: script propagates the child's exit status" FAIL "rc=${rc}"; fi
+    # The wrapper is told to expect 120 but the PTY is set to 100: it must refuse (exit 97).
+    as_user env PTY_SET_COLS=100 script -qec "/tmp/pty-run.sh 120 true" /dev/null >/dev/null 2>&1; rc=$?
+    if ((rc == 97)); then record "T2e-0b control: a PTY of the wrong width is detected" PASS "(rc 97)"; else record "T2e-0b control: a PTY of the wrong width is detected" FAIL "rc=${rc}"; fi
+    (cd /home/tuser/zackos && pty 120 bash tests/shell/zsh-prompt.test.sh) >/tmp/prompt-pty.out 2>&1
+    rc=$?
+    tr -d '\r' </tmp/prompt-pty.out | grep -E 'PTY size|passed|FAIL' | sed 's/^/   | /'
+    if ((rc == 0)) && tr -d '\r' </tmp/prompt-pty.out | grep -q '^PTY size (rows cols): 30 120$'; then
+        record "T2e prompt test suite on a 120-column PTY" PASS "$(tr -d '\r' </tmp/prompt-pty.out | grep passed | tail -1 | tr -s ' ')"
+    else
+        record "T2e prompt test suite on a 120-column PTY" FAIL "rc=${rc}"
+        tr -d '\r' </tmp/prompt-pty.out | tail -30 | sed 's/^/   | /'
+    fi
+else
+    record "T2e prompt test suite on a 120-column PTY" FAIL "util-linux script not available"
+fi
+
 # Sourcing must leave the user's startup files exactly as the distro skeleton made them.
 zrc_ok=1
 for f in .zshrc .zprofile .zshenv; do
