@@ -191,5 +191,25 @@ hr "8. session coexistence: where do GNOME's session files come from (metadata o
 dnf5 repoquery -l gnome-session-wayland-session 2>/dev/null | grep -E 'sessions/' | head
 dnf5 repoquery -l gdm 2>/dev/null | grep -iE 'wayland-sessions|xsessions|/etc/gdm|custom.conf' | head
 
+
+hr "9. shipped Lua type stubs and example config (exact API surface, from the package)"
+for f in /usr/share/hypr/stubs/hl.meta.lua /usr/share/hypr/hyprland.lua; do
+  echo "---- ${f} ($(wc -l <"${f}" 2>/dev/null || echo missing) lines)"
+  [[ -f "${f}" ]] && sed -n '1,400p' "${f}"
+done
+hr "10. portal configuration shipped by the packages (Fedora 44 portal issue)"
+for f in $(rpm -ql hyprland xdg-desktop-portal-hyprland 2>/dev/null | grep -E 'portals|\.portal$|xdg-desktop-portal.*\.service$|portals\.conf'); do
+  [[ -f "${f}" ]] && { echo "---- ${f}"; cat "${f}"; }
+done
+echo "---- start-hyprland / session launcher"
+rpm -ql hyprland | grep -E 'bin/|wayland-sessions'
+for f in /usr/bin/start-hyprland /usr/share/wayland-sessions/hyprland.desktop; do [[ -f "${f}" ]] && { echo "---- ${f}"; file "${f}" | cut -c1-120; grep -a -E 'dbus-update-activation-environment|systemctl|WAYLAND_DISPLAY|XDG_' "${f}" | head -12; cat "${f}" 2>/dev/null | head -20 | grep -a -E '^(Name|Exec|Type)='; }; done
+echo "---- strings in start-hyprland referencing environment import"
+strings /usr/bin/start-hyprland 2>/dev/null | grep -E 'dbus-update|import-environment|WAYLAND_DISPLAY|systemd' | head -8
+echo "---- portal unit ConditionEnvironment"
+systemctl cat xdg-desktop-portal.service 2>/dev/null | grep -iE 'Condition|ExecStart|PartOf|After' | head -8
+rpm -ql xdg-desktop-portal | grep -E 'user/.*service' | head -3
+grep -rH -E 'ConditionEnvironment|WAYLAND_DISPLAY' /usr/lib/systemd/user/xdg-desktop-portal*.service 2>/dev/null | head -8
+
 record "M0-hyprland completed" PASS "(evidence is in the log)"
 finish "M0 hyprland"
