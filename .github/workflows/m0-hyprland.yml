@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: M0 Hyprland verification
+
+# Phase 5, milestone M0: evidence only. Runs in disposable fedora:44 containers; the real
+# lionheartp/Hyprland COPR is contacted ONLY inside them (owner approval 2026-12-02).
+# This branch is never merged.
+on:
+  push:
+    branches: [m0/hyprland-verification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: M0 packages, sizes, closure, isolation
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+    env:
+      ZACKOS_CI_CONTAINER: "1"
+    steps:
+      - run: dnf5 -y install git python3 jq
+      - uses: actions/checkout@v4
+      - run: bash m0/packages.sh
+
+  hyprland:
+    name: M0 Hyprland Lua API, validation, session, portal
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+    env:
+      ZACKOS_CI_CONTAINER: "1"
+    steps:
+      - run: dnf5 -y install git
+      - uses: actions/checkout@v4
+      - run: bash m0/hyprland.sh
+
+  packagekit:
+    name: M0 PackageKit and includepkgs
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+    env:
+      ZACKOS_CI_CONTAINER: "1"
+    steps:
+      - run: dnf5 -y install git
+      - uses: actions/checkout@v4
+      - run: bash m0/packagekit.sh
