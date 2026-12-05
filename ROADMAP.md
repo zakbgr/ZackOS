@@ -8,7 +8,7 @@ Each phase ends with a review. **No phase starts without your approval.** Phases
 | 2 | Design system and shared configuration | Approved |
 | 3 | Package policy, installer foundation, terminal modules | Merged (isolation not complete) |
 | 4 | Terminal experience (Kitty, Zsh prompt, Fastfetch) | Merged |
-| 5 | Hyprland and keyboard shortcuts | In progress (M0 verification done; M1 configuration format) |
+| 5 | Hyprland and keyboard shortcuts | In progress (M0 verification completed; M1 awaiting PR review; M2 not started) |
 | 6 | Waybar and Rofi | Not started |
 | 7 | Application integration and polish | Not started |
 | 8 | Install, backup, restore automation | Not started |
@@ -43,7 +43,10 @@ Renumbered on 2026-11-27 at the owner's request: Phase 4 is the terminal experie
 ## Phase 5 — Hyprland configuration and shortcuts
 **Deliver:** Hyprland module, keybinding map (documented as a table), monitor, input and ThinkPad specifics (TrackPoint, touchpad, function keys, brightness), idle and lock.
 **Prerequisites:** the complete COPR dependency allowlist with justifications; the exact Hyprland version and supported configuration syntax (settled by ADR 0007: Lua only, verified against Hyprland 0.57.2 in M0); verified plain and UWSM session files; on-device isolation and PackageKit results; owner approval to unlock COPR operations (ADR 0005).
-**Progress (2026-12-05):** M0 (read-only verification in disposable Fedora 44 CI containers) is complete and merged as evidence under `m0/`. M1 (this milestone) changes the configuration format only: the Lua theme module, the generator and the documentation. The Hyprland module, COPR policy (ADR 0005, still locked) and package changes have not started.
+**Progress (2026-12-05):**
+- **M0, verification: completed.** Read-only checks ran in disposable Fedora 44 CI containers (workflow run 47320249650). The evidence scripts are retained on the `m0/hyprland-verification` branch (commit `d4ea57b`); GitHub also records that branch as merged into `main` through PR #7 on 2026-12-04, so the scripts exist under `m0/` on `main` as well.
+- **M1, configuration format: implementation complete on its feature branch (`feat/m1-hyprland-lua-theme`), awaiting PR #8 review.** It changes the format only: the Lua theme module, the generator and the documentation.
+- **M2: not started.** The Hyprland module, the COPR policy (ADR 0005, still locked) and package changes have not started.
 **Exit:** a login into the Hyprland session works and the previous session still works.
 
 ## Phase 6 — Waybar and Rofi
