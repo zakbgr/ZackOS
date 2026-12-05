@@ -46,7 +46,7 @@ ZackOS/
 │   ├── nvim/
 │   └── dolphin/
 ├── packages/
-│   └── fedora44.txt          # package manifest: name, source (fedora|copr:x), purpose
+│   └── fedora44.tsv          # package manifest: name, source (fedora|copr:x), purpose, state
 ├── lib/                      # shared shell library
 │   ├── log.sh                #   logging, exit codes, dry-run helpers
 │   ├── detect.sh             #   read-only desktop / display manager / Fedora detection
@@ -72,11 +72,11 @@ ZackOS/
 
 **Deployment method: symlinks into the repo, with a manifest.** Files under `modules/<name>/files/` are symlinked to their target path (for example `modules/kitty/files/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`). Reasons: editing the live config edits the repo, so changes are easy to commit, and removal is deleting a link. Trade-off: the repo checkout must stay in place; documented and checked by `zackos doctor`.
 
-**Theming pipeline.** `design/palette.toml` is rendered by `scripts/render-theme.py` into per-app fragments (Kitty, Waybar CSS, Rofi rasi, Hyprland variables, Neovim, and `lib/palette.sh`). Generated files are committed so installation needs no build step, and CI fails if they are stale (ADR 0003). Details: [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md).
+**Theming pipeline.** `design/palette.toml` is rendered by `scripts/render-theme.py` into per-app fragments (Kitty, Waybar CSS, Rofi rasi, Hyprland Lua theme module, Neovim, and `lib/palette.sh`). Generated files are committed so installation needs no build step, and CI fails if they are stale (ADR 0003). Details: [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md).
 
 **User-local overrides.** Each module supports an untracked `local.*` include (for example `~/.config/kitty/local.conf`) so machine-specific tweaks never conflict with updates.
 
-**Packages.** One manifest, `packages/fedora44.txt`, lists each package and its source (official Fedora repo or a named COPR). Third-party repositories are never enabled silently; the installer prints the exact `dnf` commands and asks first.
+**Packages.** One manifest, `packages/fedora44.tsv`, lists each package and its source (official Fedora repo or a named COPR). Third-party repositories are never enabled silently; the installer prints the exact `dnf` commands and asks first.
 
 ## 5. Installation principles
 

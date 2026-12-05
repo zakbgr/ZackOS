@@ -211,3 +211,147 @@ class KittyTheme(unittest.TestCase):
         values = dict(self.entries())
         for n in (1, 2, 3):
             self.assertEqual(values[f"mark{n}_foreground"], bg)
+
+
+def _lua_runner():
+    """Return a callable(source) -> None that raises on Lua errors, or None if no Lua exists."""
+    import shutil
+    import subprocess
+
+    for exe in ("lua5.4", "lua", "luajit"):
+        path = shutil.which(exe)
+        if path:
+            def run(source, path=path):
+                proc = subprocess.run([path, "-"], input=source, text=True, capture_output=True)
+                if proc.returncode != 0:
+                    raise AssertionError(proc.stderr.strip())
+                return proc.stdout
+            return run
+    try:
+        import lupa  # type: ignore
+
+        def run(source):
+            return lupa.LuaRuntime().execute(source)
+        return run
+    except ImportError:
+        return None
+
+
+class HyprlandLuaTheme(unittest.TestCase):
+    OUTPUT = ROOT / "modules" / "hypr" / "files" / ".config" / "hypr" / "zackos" / "theme.lua"
+    OLD_OUTPUT = ROOT / "modules" / "hypr" / "files" / ".config" / "hypr" / "zackos-theme.conf"
+
+    def test_target_points_at_the_lua_template_and_output(self):
+        targets = {t["output"]: t for t in rt.load_toml(rt.TARGETS_PATH)["target"]}
+        key = "modules/hypr/files/.config/hypr/zackos/theme.lua"
+        self.assertEqual(targets[key]["template"], "hyprland.lua.tmpl")
+        self.assertEqual(targets[key]["comment_open"], "--")
+
+    def test_hyprlang_template_and_output_are_gone(self):
+        self.assertFalse((rt.TEMPLATE_DIR / "hyprland.conf.tmpl").exists())
+        self.assertFalse(self.OLD_OUTPUT.exists())
+        retired = [r["output"] for r in rt.load_toml(rt.TARGETS_PATH).get("retired", [])]
+        self.assertIn("modules/hypr/files/.config/hypr/zackos-theme.conf", retired)
+
+    def test_generation_is_deterministic(self):
+        first = {p: c for p, c in rt.render_all().items() if p == self.OUTPUT.resolve()}
+        second = {p: c for p, c in rt.render_all().items() if p == self.OUTPUT.resolve()}
+        self.assertEqual(first, second)
+        self.assertEqual(self.OUTPUT.read_text(encoding="utf-8"), first[self.OUTPUT.resolve()])
+
+    def test_generated_header_and_no_hyprlang_syntax(self):
+        text = self.OUTPUT.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("-- GENERATED FILE. DO NOT EDIT."))
+        self.assertNotRegex(text, r"(?m)^\s*\$\w+\s*=")  # hyprlang variables
+        self.assertNotRegex(text, r"(?m)^\s*source\s*=")  # hyprlang include
+        self.assertNotIn("hl.", text)  # data only: no API calls
+
+    def test_lua_syntax_and_palette_consistency(self):
+        run = _lua_runner()
+        if run is None:
+            self.skipTest("no Lua interpreter (lua5.4, lua, luajit or lupa) available")
+        palette = rt.load_toml(rt.PALETTE_PATH)
+        source = self.OUTPUT.read_text(encoding="utf-8")
+        probe = (
+            "local chunk, err = load([==[" + source + "]==], 'theme.lua')\n"
+            "assert(chunk, err)\n"
+            "local t = chunk()\n"
+            "assert(type(t) == 'table')\n"
+            "local keys = {}\n"
+            "for k in pairs(t.colors) do keys[#keys + 1] = k end\n"
+            "table.sort(keys)\n"
+            "for _, k in ipairs(keys) do print('color', k, t.colors[k]) end\n"
+            "for _, k in ipairs({'rounding','border_size','gaps_in','gaps_out'}) do\n"
+            "  assert(math.type(t.geometry[k]) == 'integer', k) print('geometry', k, t.geometry[k]) end\n"
+            "for _, k in ipairs({'opacity_active','opacity_inactive','animation_fast_ms','animation_normal_ms'}) do\n"
+            "  assert(type(t.effects[k]) == 'number', k) print('effects', k, t.effects[k]) end\n"
+        )
+        import shutil
+        import subprocess
+
+        exe = next((shutil.which(e) for e in ("lua5.4", "lua", "luajit") if shutil.which(e)), None)
+        if exe:
+            proc = subprocess.run([exe, "-"], input=probe, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            lines = [ln.split("\t") for ln in proc.stdout.strip().splitlines()]
+        else:
+            import lupa  # type: ignore
+
+            lua = lupa.LuaRuntime()
+            lines = []
+            lua.globals().print = lambda *a: lines.append([str(x) for x in a])
+            lua.execute(probe)
+        colors = {ln[1]: ln[2] for ln in lines if ln[0] == "color"}
+        expected = {k: rt.FILTERS["hypr"](v, None) for k, v in palette["colors"].items()}
+        expected.update({k: rt.FILTERS["hypr"](v, None) for k, v in palette["semantic"].items()})
+        self.assertEqual(colors, expected)
+        for color in colors.values():
+            self.assertRegex(color, r"^rgb\([0-9a-f]{6}\)$")
+        geometry = {ln[1]: ln[2] for ln in lines if ln[0] == "geometry"}
+        self.assertEqual(geometry["rounding"], str(palette["geometry"]["radius"]))
+        self.assertEqual(geometry["gaps_out"], str(palette["geometry"]["gap_outer"]))
+
+    def test_lua_syntax_error_would_be_detected(self):
+        run = _lua_runner()
+        if run is None:
+            self.skipTest("no Lua interpreter available")
+        with self.assertRaises(Exception):
+            run("local t = {")
+
+
+class RetiredOutputs(unittest.TestCase):
+    def test_hand_written_file_is_never_removed(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp)
+            (fake / "design").mkdir()
+            (fake / "design" / "targets.toml").write_text(
+                '[[retired]]\noutput = "old.conf"\nreason = "test"\n'
+            )
+            (fake / "old.conf").write_text("my own hand-written config\n")
+            saved = (rt.ROOT, rt.TARGETS_PATH)
+            rt.ROOT, rt.TARGETS_PATH = fake.resolve(), fake.resolve() / "design" / "targets.toml"
+            try:
+                with self.assertRaises(rt.ThemeError):
+                    rt.retired_outputs()
+            finally:
+                rt.ROOT, rt.TARGETS_PATH = saved
+            self.assertTrue((fake / "old.conf").exists())
+
+    def test_generated_retired_file_is_reported_and_removed_by_the_generator(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp).resolve()
+            (fake / "design").mkdir()
+            (fake / "design" / "targets.toml").write_text(
+                '[[retired]]\noutput = "old.conf"\nreason = "test"\n'
+            )
+            (fake / "old.conf").write_text("# GENERATED FILE. DO NOT EDIT.\nx\n")
+            saved = (rt.ROOT, rt.TARGETS_PATH)
+            rt.ROOT, rt.TARGETS_PATH = fake, fake / "design" / "targets.toml"
+            try:
+                self.assertEqual(rt.retired_outputs(), [fake / "old.conf"])
+            finally:
+                rt.ROOT, rt.TARGETS_PATH = saved

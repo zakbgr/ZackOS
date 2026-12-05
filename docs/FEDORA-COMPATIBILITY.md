@@ -50,7 +50,7 @@ Please paste the output back.
 
 ## Design consequences
 
-- **Pin Hyprland** to one version from the `lionheartp/Hyprland` COPR (ADR 0001) and record it in `packages/fedora44.txt` once Phase 5 starts.
+- **Pin Hyprland** to one version from the `lionheartp/Hyprland` COPR (ADR 0001) and record it in `packages/fedora44.tsv` once Phase 5 starts.
 - **The COPR also carries `kitty` and `waybar-git`.** Restrict it to an allowlist so it cannot shadow Fedora's official packages (the DNF5 `includepkgs` option needs verifying).
 - **Never mix** Hyprland ecosystem packages from different COPRs.
 - **Install the session file only through the package**, to avoid ZackOS writing to `/usr/share` itself.

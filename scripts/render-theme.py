@@ -260,6 +260,23 @@ def render_all() -> dict[Path, str]:
     return outputs
 
 
+def retired_outputs() -> list[Path]:
+    """Existing generated files whose target was removed (declared as [[retired]])."""
+    found: list[Path] = []
+    for item in load_toml(TARGETS_PATH).get("retired", []):
+        if "output" not in item:
+            raise ThemeError("a [[retired]] entry is missing 'output'")
+        path = (ROOT / item["output"]).resolve()
+        if ROOT not in path.parents:
+            raise ThemeError(f"retired path escapes the repository: {item['output']}")
+        if path.exists():
+            head = path.read_text(encoding="utf-8", errors="replace")[:400]
+            if "GENERATED FILE. DO NOT EDIT." not in head:
+                raise ThemeError(f"refusing to remove {item['output']}: it is not a generated file")
+            found.append(path)
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group()
@@ -272,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             print(contrast_report(load_toml(PALETTE_PATH)))
             return 0
         outputs = render_all()
+        retired = retired_outputs()
     except ThemeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -282,15 +300,21 @@ def main(argv: list[str] | None = None) -> int:
             current = path.read_text(encoding="utf-8") if path.exists() else None
             if current != content:
                 stale.append(path.relative_to(ROOT))
-        if stale:
+        stale_retired = [p.relative_to(ROOT) for p in retired]
+        if stale or stale_retired:
             print("stale or missing generated files:", file=sys.stderr)
             for rel in stale:
                 print(f"  {rel}", file=sys.stderr)
+            for rel in stale_retired:
+                print(f"  {rel} (retired, still present)", file=sys.stderr)
             print("run: python3 scripts/render-theme.py", file=sys.stderr)
             return 1
         print(f"ok: {len(outputs)} generated files are up to date")
         return 0
 
+    for path in retired:
+        path.unlink()
+        print(f"removed    {path.relative_to(ROOT)}")
     for path, content in outputs.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists() and path.read_text(encoding="utf-8") == content:

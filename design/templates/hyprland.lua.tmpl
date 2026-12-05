@@ -1,0 +1,31 @@
+@@HEADER@@
+-- Data only: this module returns a table and never calls the `hl` API, so it can be loaded
+-- (and unit-tested) by any Lua 5.4 interpreter. Hyprland 0.57+ reads Lua configuration only.
+-- Use from hyprland.lua with:  local theme = require("zackos.theme")
+-- Colors are strings in the notation Hyprland accepts, e.g. theme.colors.accent = "rgb(rrggbb)".
+
+return {
+  colors = {
+    background     = "{{ colors.background | hypr }}",
+    background_alt = "{{ colors.background_alt | hypr }}",
+    accent         = "{{ colors.accent | hypr }}",
+    green          = "{{ colors.green | hypr }}",
+    text           = "{{ colors.text | hypr }}",
+    muted          = "{{ colors.muted | hypr }}",
+    border         = "{{ colors.border | hypr }}",
+    warning        = "{{ semantic.warning | hypr }}",
+    error          = "{{ semantic.error | hypr }}",
+  },
+  geometry = {
+    rounding    = {{ geometry.radius }},
+    border_size = {{ geometry.border_size }},
+    gaps_in     = {{ geometry.gap_inner }},
+    gaps_out    = {{ geometry.gap_outer }},
+  },
+  effects = {
+    opacity_active   = {{ effects.window_opacity_active }},
+    opacity_inactive = {{ effects.window_opacity_inactive }},
+    animation_fast_ms   = {{ effects.animation_fast_ms }},
+    animation_normal_ms = {{ effects.animation_normal_ms }},
+  },
+}

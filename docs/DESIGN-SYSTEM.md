@@ -36,7 +36,7 @@ Run `python3 scripts/render-theme.py --report`. Current ratios: text on backgrou
 |---|---|---|
 | `lib/palette.sh` | `palette.sh.tmpl` | Shell library (colored log output) |
 | `modules/kitty/files/.config/kitty/zackos-theme.conf` | `kitty.conf.tmpl` | Kitty, via `include zackos-theme.conf` |
-| `modules/hypr/files/.config/hypr/zackos-theme.conf` | `hyprland.conf.tmpl` | Hyprland variables, via `source =` |
+| `modules/hypr/files/.config/hypr/zackos/theme.lua` | `hyprland.lua.tmpl` | Hyprland, via `require("zackos.theme")` (data only; ADR 0007) |
 | `modules/waybar/files/.config/waybar/zackos-theme.css` | `waybar.css.tmpl` | Waybar, via `@import` |
 | `modules/rofi/files/.config/rofi/zackos-theme.rasi` | `rofi.rasi.tmpl` | Rofi, via `@import` |
 | `modules/nvim/files/.config/nvim/lua/zackos/palette.lua` | `nvim-palette.lua.tmpl` | Neovim, via `require("zackos.palette")` |
@@ -49,7 +49,7 @@ The mapping is in `design/targets.toml`. These are fragments only: the main conf
 
 ```
 python3 scripts/render-theme.py            # write files
-python3 scripts/render-theme.py --check    # exit 1 if any file is stale
+python3 scripts/render-theme.py --check    # exit 1 if any file is stale or a retired file still exists
 python3 scripts/render-theme.py --report   # contrast ratios
 ```
 
@@ -63,5 +63,9 @@ Fonts, icons, wallpapers and other assets are governed by [THIRD_PARTY_NOTICES.m
 
 ## Caveats
 
-- Hyprland, Waybar and Rofi fragment syntax is written from documentation knowledge and has not been run against Fedora 44 builds. Check on the ThinkPad (see `docs/TESTING.md`).
+- The Hyprland theme is plain Lua checked by a real Lua interpreter in tests; Hyprland itself will load it in M2 (`Hyprland --verify-config` against 0.57.2). Waybar and Rofi fragment syntax is written from documentation knowledge and has not been run against Fedora 44 builds. Check on the ThinkPad (see `docs/TESTING.md`).
 - Font availability in Fedora 44 repositories is not yet verified.
+
+## Retiring a generated file
+
+When a target is removed, list its output under `[[retired]]` in `design/targets.toml`. The generator deletes it on the next run, but only if the file still starts with the GENERATED header, so a hand-written file is never removed. `--check` fails while a retired file exists. Never delete or edit generated files by hand.
