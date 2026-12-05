@@ -6,9 +6,9 @@ Each phase ends with a review. **No phase starts without your approval.** Phases
 |---|---|---|
 | 1 | Repository architecture and scaffolding | Approved |
 | 2 | Design system and shared configuration | Approved |
-| 3 | Package policy, installer foundation, terminal modules | In progress |
-| 4 | Terminal experience (Kitty, Zsh prompt, Fastfetch) | In progress |
-| 5 | Hyprland and keyboard shortcuts | Not started |
+| 3 | Package policy, installer foundation, terminal modules | Merged (isolation not complete) |
+| 4 | Terminal experience (Kitty, Zsh prompt, Fastfetch) | Merged |
+| 5 | Hyprland and keyboard shortcuts | In progress (M0 verification done; M1 configuration format) |
 | 6 | Waybar and Rofi | Not started |
 | 7 | Application integration and polish | Not started |
 | 8 | Install, backup, restore automation | Not started |
@@ -38,11 +38,12 @@ Renumbered on 2026-11-27 at the owner's request: Phase 4 is the terminal experie
 **Scope (approved 2026-11-27):** a coherent Matrix-inspired terminal: ZackOS identity in Fastfetch (Fedora stays identified as the operating system), a lightweight Zsh prompt with directory, Git status and exit-status feedback, and a refined Kitty theme. All colors come from `design/palette.toml`, which is unchanged (ANSI black stays `#111B22`; see docs/TERMINAL.md).
 **Constraints:** Zsh stays opt-in (one `source` line; the login shell is never changed); shell history behavior is not touched; the user's own Kitty and Zsh files are never modified; no package installs; generated files are only ever produced by `scripts/render-theme.py`.
 **Docs:** [docs/TERMINAL.md](docs/TERMINAL.md).
-**Exit:** local suite and the Fedora 44 terminal checks pass; the owner reviews the pull request.
+**Status (2026-12-05):** merged to `main` through PRs #5 (terminal experience) and #6 (zsh prompt width test and a Fedora 44 pseudo-terminal regression test). **Exit:** local suite and the Fedora 44 terminal checks pass; the owner reviews the pull request.
 
 ## Phase 5 — Hyprland configuration and shortcuts
 **Deliver:** Hyprland module, keybinding map (documented as a table), monitor, input and ThinkPad specifics (TrackPoint, touchpad, function keys, brightness), idle and lock.
-**Prerequisites:** the complete COPR dependency allowlist with justifications; the exact Hyprland version and supported configuration syntax (the hyprlang-to-Lua question is deferred to here); verified plain and UWSM session files; on-device isolation and PackageKit results; owner approval to unlock COPR operations (ADR 0005).
+**Prerequisites:** the complete COPR dependency allowlist with justifications; the exact Hyprland version and supported configuration syntax (settled by ADR 0007: Lua only, verified against Hyprland 0.57.2 in M0); verified plain and UWSM session files; on-device isolation and PackageKit results; owner approval to unlock COPR operations (ADR 0005).
+**Progress (2026-12-05):** M0 (read-only verification in disposable Fedora 44 CI containers) is complete and merged as evidence under `m0/`. M1 (this milestone) changes the configuration format only: the Lua theme module, the generator and the documentation. The Hyprland module, COPR policy (ADR 0005, still locked) and package changes have not started.
 **Exit:** a login into the Hyprland session works and the previous session still works.
 
 ## Phase 6 — Waybar and Rofi

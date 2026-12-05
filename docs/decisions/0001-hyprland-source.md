@@ -33,6 +33,6 @@ Hyprland is not in Fedora's official repositories for Fedora 43/44. Building Hyp
 3. The COPR also ships `kitty` and `waybar-git`. ZackOS takes `kitty` and `waybar` from Fedora's official repos unless a later ADR says otherwise. The installer will restrict the COPR repo to an explicit package allowlist (DNF5 repo option `includepkgs`, **to be verified**) so it cannot replace official packages.
 4. The COPR is enabled only by an explicit, user-approved step in Phase 5; the installer prints the exact commands and asks first.
 5. If the F44 chroot or the stable packages disappear, the installer stops and reports. It does not switch to another repository on its own.
-6. Pin the tested `hyprland` version in `packages/fedora44.txt` once Phase 5 starts.
+6. Pin the tested `hyprland` version in `packages/fedora44.tsv` (the package manifest; there is no `packages/fedora44.txt`) once Phase 5 starts.
 
 > Renumbering note (2026-11-27): "Phase 4" in this record meant the Hyprland phase, which is now Phase 5 (Phase 4 became the terminal experience). See ROADMAP.md.

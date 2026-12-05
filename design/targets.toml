@@ -16,9 +16,9 @@ comment_open  = "#"
 comment_close = ""
 
 [[target]]
-template      = "hyprland.conf.tmpl"
-output        = "modules/hypr/files/.config/hypr/zackos-theme.conf"
-comment_open  = "#"
+template      = "hyprland.lua.tmpl"
+output        = "modules/hypr/files/.config/hypr/zackos/theme.lua"
+comment_open  = "--"
 comment_close = ""
 
 [[target]]
@@ -50,3 +50,9 @@ template      = "fastfetch.jsonc.tmpl"
 output        = "modules/fastfetch/files/.config/fastfetch/config.jsonc"
 comment_open  = "//"
 comment_close = ""
+
+# Outputs of removed targets. The generator deletes each one (only if it still carries the
+# GENERATED header, so a hand-written file is never removed) and --check fails while one exists.
+[[retired]]
+output = "modules/hypr/files/.config/hypr/zackos-theme.conf"
+reason = "Hyprland 0.57 removed hyprlang; replaced by zackos/theme.lua (docs/decisions/0007)"
