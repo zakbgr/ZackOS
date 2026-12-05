@@ -2,7 +2,7 @@
 
 > A keyboard-first, Matrix-inspired Linux desktop environment for Fedora, delivered as a reproducible, reversible set of user-level configurations.
 
-**Status: Phases 1 to 4 are merged. Phase 5 (Hyprland) is in progress: M0 (verification) is completed, M1 (Lua theme format) is complete on its feature branch and awaiting PR review, and M2 has not started.** Merged so far: documentation, the design system with generated theme fragments, a tested shell library, a dry-run-by-default module installer, and the terminal experience (Kitty, Zsh prompt, Fastfetch). Hyprland packages are still candidates and COPR operations stay locked. Nothing modifies your system unless you pass `--apply`. See [ROADMAP.md](ROADMAP.md).
+**Status: Phases 1 to 4 are merged. Phase 5 (Hyprland) is in progress: M0 (verification) is completed, M1 (Lua theme format) is merged, and M2 (the module skeleton, no desktop behavior yet) is complete on its feature branch and awaiting PR review.** Merged so far: documentation, the design system with generated theme fragments, a tested shell library, a dry-run-by-default module installer, and the terminal experience (Kitty, Zsh prompt, Fastfetch). Hyprland packages are still candidates and COPR operations stay locked. Nothing modifies your system unless you pass `--apply`. See [ROADMAP.md](ROADMAP.md).
 
 ## What is ZackOS?
 
@@ -49,6 +49,7 @@ Fedora 44 availability of these is **not assumed**. Hyprland is not in Fedora's 
 | [ROADMAP.md](ROADMAP.md) | The 11 phases and their exit criteria |
 | [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) | Palette, generated files, regeneration |
 | [docs/TERMINAL.md](docs/TERMINAL.md) | Zsh prompt, Fastfetch, Kitty, ANSI black caveat, verification |
+| [docs/HYPRLAND.md](docs/HYPRLAND.md) | Hyprland module skeleton (M2): layout, ownership, recovery |
 | [docs/decisions/](docs/decisions/) | Architecture decision records |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licenses of fonts, icons, wallpapers and other assets |
 | [docs/TESTING.md](docs/TESTING.md) | Testing strategy |
