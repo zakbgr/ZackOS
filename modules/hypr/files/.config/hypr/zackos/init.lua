@@ -11,7 +11,7 @@
 
 local M = { errors = {} }
 
-local function load(name)
+local function load_component(name)
   local ok, result = pcall(require, "zackos." .. name)
   if ok then
     return result
@@ -20,9 +20,9 @@ local function load(name)
   return nil
 end
 
-M.safe = load("safe")
+M.safe = load_component("safe")
 
 -- Optional components (never required for recovery).
-M.theme = load("theme")
+M.theme = load_component("theme")
 
 return M
