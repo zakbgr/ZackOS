@@ -1,26 +1,30 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Phase 5 M2: behavior of the managed Hyprland Lua files, run under a plain Lua interpreter.
+"""Phase 5 M2: behavior of the managed Hyprland Lua files, run under a real Lua 5.4 interpreter.
 
 A strict fake `hl` table stands in for Hyprland. It implements only the API names verified in M0
 against hyprland-0.57.2 (hl.bind, hl.dsp.exec_cmd, hl.dsp.exit, hl.dsp.reload_config); touching
 anything else raises, so inventing an API name makes these tests fail. No GPU or session needed.
+These tests prove what ZackOS calls and in what order, NOT how real Hyprland behaves (M3).
+Lua 5.4 is required: without it the tests FAIL (tests/lua_support.py), they never skip.
 Run: python3 -m unittest discover -s tests -v
 """
 
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+import lua_support
 
 ROOT = Path(__file__).resolve().parent.parent
 HYPR = ROOT / "modules" / "hypr" / "files" / ".config" / "hypr"
 MANAGED = [HYPR / "hyprland.lua", HYPR / "zackos" / "init.lua", HYPR / "zackos" / "safe.lua", HYPR / "zackos" / "theme.lua"]
 
 HARNESS = r'''
-local out = {}
-local function emit(s) out[#out + 1] = s end
+local real_print = print
+local OUT, LOG = {}, {}
+local function emit(s) OUT[#OUT + 1] = s end
 ZTEST_BINDS = {}
 local function strict(name, t)
   return setmetatable(t, { __index = function(_, k) error("unverified Hyprland API: " .. name .. "." .. tostring(k), 2) end })
@@ -33,66 +37,82 @@ hl = strict("hl", {
     reload_config = function() return "reload_config()" end,
   }),
 })
-package.path = CONFIG_DIR .. "/?.lua"
-local ok, err = pcall(dofile, CONFIG_DIR .. "/hyprland.lua")
-emit("entry_ok=" .. tostring(ok))
-if not ok then emit("entry_err=" .. tostring(err)) end
-emit("bind_count=" .. #ZTEST_BINDS)
-for _, b in ipairs(ZTEST_BINDS) do emit("bind " .. b) end
-emit("theme_load_saw_binds=" .. tostring(ZTEST_BINDS_AT_THEME_LOAD))
-local init = package.loaded["zackos.init"]
-if init then
-  local names = {}
-  for k in pairs(init.errors) do names[#names + 1] = k end
-  table.sort(names)
-  emit("errors=" .. table.concat(names, ","))
-  emit("theme_loaded=" .. tostring(init.theme ~= nil))
+if PRINT_RAISES then
+  print = function() error("print exploded") end
 else
-  emit("init_loaded=false")
+  print = function(...)
+    local t = {}
+    for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
+    LOG[#LOG + 1] = table.concat(t, " ")
+  end
 end
-for _, l in ipairs(out) do print(l) end
+package.path = CONFIG_DIR .. "/?.lua"
+for n = 1, EVALS do
+  -- A Hyprland reload re-evaluates hyprland.lua. CLEAR_BETWEEN simulates Hyprland dropping the
+  -- old bindings first; without it the old ones stay (to show each evaluation adds exactly three).
+  if n > 1 and CLEAR_BETWEEN then ZTEST_BINDS = {} end
+  if n > 1 and BETWEEN then BETWEEN(n) end
+  LOG = {}
+  ZTEST_BINDS_AT_THEME_LOAD = nil
+  local before = #ZTEST_BINDS
+  local ok, err = pcall(dofile, CONFIG_DIR .. "/hyprland.lua")
+  local p = "E" .. n .. " "
+  emit(p .. "entry_ok=" .. tostring(ok))
+  if not ok then emit(p .. "entry_err=" .. tostring(err)) end
+  emit(p .. "added=" .. (#ZTEST_BINDS - before))
+  emit(p .. "total=" .. #ZTEST_BINDS)
+  for i = before + 1, #ZTEST_BINDS do emit(p .. "bind " .. ZTEST_BINDS[i]) end
+  emit(p .. "theme_load_saw_binds=" .. tostring(ZTEST_BINDS_AT_THEME_LOAD))
+  emit(p .. "startup_error=" .. tostring(ZACKOS_STARTUP_ERROR))
+  local init = package.loaded["zackos.init"]
+  if init then
+    local names = {}
+    for k in pairs(init.errors or {}) do names[#names + 1] = k end
+    table.sort(names)
+    emit(p .. "errors=" .. table.concat(names, ","))
+    emit(p .. "theme_loaded=" .. tostring(init.theme ~= nil))
+  else
+    emit(p .. "init_loaded=false")
+  end
+  emit(p .. "log_lines=" .. #LOG)
+  for _, l in ipairs(LOG) do emit(p .. "log " .. l) end
+end
+for _, l in ipairs(OUT) do real_print(l) end
 '''
 
 
-def lua_runner():
-    for exe in ("lua5.4", "lua", "luajit"):
-        path = shutil.which(exe)
-        if path:
-            return ("cli", path)
-    try:
-        import lupa  # type: ignore  # noqa: F401
-        return ("lupa", None)
-    except ImportError:
-        return None
+def run_evals(config_dir: Path, evals=1, clear_between=True, between="", print_raises=False) -> list:
+    """Evaluate config_dir/hyprland.lua `evals` times in ONE Lua state under a strict fake `hl`.
 
-
-RUNNER = lua_runner()
-
-
-def run_config(config_dir: Path) -> dict:
-    """Load config_dir/hyprland.lua under the strict fake `hl`; return the harness report."""
-    source = "CONFIG_DIR = %r\n" % str(config_dir) + HARNESS
-    if RUNNER[0] == "cli":
-        proc = subprocess.run([RUNNER[1], "-"], input=source, text=True, capture_output=True, cwd=config_dir)
-        if proc.returncode != 0:
-            raise AssertionError(proc.stderr)
-        text = proc.stdout
-    else:
-        import lupa  # type: ignore
-
-        lua = lupa.LuaRuntime()
-        lines: list[str] = []
-        lua.globals().print = lambda *a: lines.append(" ".join(str(x) for x in a))
-        lua.execute(source)
-        text = "\n".join(lines)
-    report: dict = {"binds": []}
+    `between` is Lua code (a function body using `n`) run before evaluations 2..evals. Returns one
+    dict per evaluation.
+    """
+    source = (
+        "CONFIG_DIR = %r\nEVALS = %d\nCLEAR_BETWEEN = %s\nPRINT_RAISES = %s\n"
+        % (str(config_dir), evals, str(clear_between).lower(), str(print_raises).lower())
+        + "BETWEEN = function(n)\n%s\nend\n" % between
+        + HARNESS
+    )
+    text = lua_support.run_lua(source, cwd=config_dir)
+    reports: list = [{"binds": [], "log": []} for _ in range(evals)]
     for line in text.splitlines():
-        if line.startswith("bind "):
-            report["binds"].append(line[5:])
-        elif "=" in line:
-            k, v = line.split("=", 1)
-            report[k] = v
-    return report
+        m = re.match(r"E(\d+) (.*)$", line)
+        if not m:
+            continue
+        r, rest = reports[int(m.group(1)) - 1], m.group(2)
+        if rest.startswith("bind "):
+            r["binds"].append(rest[5:])
+        elif rest.startswith("log ") and not rest.startswith("log_lines="):
+            r["log"].append(rest[4:])
+        elif "=" in rest:
+            k, v = rest.split("=", 1)
+            r[k] = v
+    return reports
+
+
+def run_config(config_dir: Path, **kw) -> dict:
+    """Single evaluation (the common case)."""
+    return run_evals(config_dir, evals=1, **kw)[0]
 
 
 def make_config(tmp: Path, *, skip=(), override=None) -> Path:
@@ -106,12 +126,61 @@ def make_config(tmp: Path, *, skip=(), override=None) -> Path:
         shutil.copy2(src, cfg / rel)
     for rel, text in (override or {}).items():
         (cfg / rel).write_text(text, encoding="utf-8")
+    (cfg / "zackos" / "init.good").write_text((HYPR / "zackos" / "init.lua").read_text(encoding="utf-8"), encoding="utf-8")
+    (cfg / "zackos" / "theme.good").write_text((HYPR / "zackos" / "theme.lua").read_text(encoding="utf-8"), encoding="utf-8")
     return cfg
 
 
-@unittest.skipIf(RUNNER is None, "no Lua interpreter (lua5.4, lua, luajit or lupa) available")
+def lua_copy(src: str, dst: str) -> str:
+    """Lua code (for `between`) copying file src to dst, both relative to the zackos directory."""
+    return (
+        'local f = assert(io.open(CONFIG_DIR .. "/zackos/%s", "rb")); local d = f:read("a"); f:close()\n'
+        'local g = assert(io.open(CONFIG_DIR .. "/zackos/%s", "wb")); g:write(d); g:close()' % (src, dst)
+    )
+
+
+def lua_write(dst: str, text: str) -> str:
+    return 'local g = assert(io.open(CONFIG_DIR .. "/zackos/%s", "wb")); g:write(%r); g:close()' % (dst, text)
+
+
+class LuaIsRequired(unittest.TestCase):
+    """The Lua suite must fail, never skip, when Lua 5.4 is missing."""
+
+    def test_a_lua_54_interpreter_is_available(self):
+        self.assertTrue(lua_support.require_lua())
+
+    def test_missing_lua_is_a_clear_failure_not_a_skip(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as empty:
+            saved = os.environ["PATH"]
+            os.environ["PATH"] = empty
+            try:
+                with self.assertRaises(AssertionError) as ctx:
+                    lua_support.require_lua()
+            finally:
+                os.environ["PATH"] = saved
+        self.assertIn("Lua 5.4", str(ctx.exception))
+        self.assertIn("sudo dnf install lua", str(ctx.exception))
+
+    def test_a_wrong_lua_version_is_rejected(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as fake:
+            exe = Path(fake) / "lua"
+            exe.write_text('#!/bin/sh\necho "Lua 5.1.5  Copyright (C) 1994-2012"\n')
+            exe.chmod(0o755)
+            saved = os.environ["PATH"]
+            os.environ["PATH"] = fake
+            try:
+                self.assertIsNone(lua_support.find_lua())
+            finally:
+                os.environ["PATH"] = saved
+
+
 class HyprlandSkeletonBehavior(unittest.TestCase):
     def setUp(self):
+        lua_support.require_lua()
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
@@ -127,10 +196,56 @@ class HyprlandSkeletonBehavior(unittest.TestCase):
         self.assertEqual(r["binds"], self.SAFE_BINDS)
         self.assertEqual(r["errors"], "")
         self.assertEqual(r["theme_loaded"], "true")
+        self.assertEqual(r["startup_error"], "nil")
+        self.assertEqual(r["log_lines"], "0")
 
     def test_nothing_but_the_three_safety_binds_exists_yet(self):
         # M2 is a skeleton: any extra binding means scope crept in.
         self.assertEqual(len(run_config(make_config(self.tmp))["binds"]), 3)
+
+    # ---- I1: several evaluations in the same Lua state (a reload re-runs hyprland.lua)
+    def test_two_evaluations_register_all_three_binds_each_time(self):
+        a, b = run_evals(make_config(self.tmp), evals=2, clear_between=True)
+        for r in (a, b):
+            self.assertEqual(r["entry_ok"], "true")
+            self.assertEqual(r["binds"], self.SAFE_BINDS)
+            self.assertEqual(r["total"], "3", "after each evaluation exactly three binds are live")
+
+    def test_each_evaluation_adds_exactly_three_binds_never_duplicates(self):
+        # Hyprland is expected to drop old bindings on reload (not verified; M3). If it did not,
+        # ZackOS must still add exactly three per evaluation and never register one twice within it.
+        runs = run_evals(make_config(self.tmp), evals=3, clear_between=False)
+        for r in runs:
+            self.assertEqual(r["added"], "3")
+            self.assertEqual(len(set(r["binds"])), 3)
+            self.assertEqual(r["binds"], self.SAFE_BINDS)
+
+    def test_a_cached_module_does_not_skip_registration_on_reevaluation(self):
+        # Negative control for the old design: a loader that relies on `require` side effects
+        # registers once per Lua state, so the second evaluation (after the binds were cleared)
+        # would have no recovery keys at all.
+        old = 'return { load = function() require("zackos.safe") end }\n'
+        old_safe = (
+            'hl.bind("SUPER + Return", hl.dsp.exec_cmd("kitty"))\n'
+            'hl.bind("SUPER + SHIFT + E", hl.dsp.exit())\n'
+            'hl.bind("SUPER + SHIFT + R", hl.dsp.reload_config())\nreturn {}\n'
+        )
+        cfg = make_config(self.tmp, override={"zackos/init.lua": old, "zackos/safe.lua": old_safe})
+        a, b = run_evals(cfg, evals=2, clear_between=True)
+        self.assertEqual(a["binds"], self.SAFE_BINDS)
+        self.assertEqual(b["binds"], [], "the old caching design loses the binds on re-evaluation")
+
+    def test_safety_binds_survive_an_optional_component_failing_between_evaluations(self):
+        cfg = make_config(self.tmp)
+        between = lua_write("theme.lua", "return {") + "\nif n == 3 then " + lua_copy("theme.good", "theme.lua") + " end"
+        a, b, c = run_evals(cfg, evals=3, clear_between=True, between=between)
+        self.assertEqual((a["errors"], a["theme_loaded"]), ("", "true"))
+        self.assertEqual(b["binds"], self.SAFE_BINDS)
+        self.assertEqual(b["errors"], "theme")
+        self.assertEqual(b["theme_loaded"], "false")
+        self.assertEqual(c["binds"], self.SAFE_BINDS)
+        self.assertEqual(c["errors"], "", "errors are reset and the repaired theme is picked up")
+        self.assertEqual(c["theme_loaded"], "true")
 
     def test_missing_theme_does_not_affect_the_safety_binds(self):
         r = run_config(make_config(self.tmp, skip=("zackos/theme.lua",)))
@@ -156,6 +271,17 @@ class HyprlandSkeletonBehavior(unittest.TestCase):
         self.assertEqual(r["binds"], self.SAFE_BINDS)
         self.assertEqual(r["errors"], "theme")
 
+    def test_component_failures_are_reported_through_print(self):
+        r = run_config(make_config(self.tmp, override={"zackos/theme.lua": 'error("boom")'}))
+        self.assertEqual(len(r["log"]), 1)
+        self.assertIn("ZackOS: component 'theme' failed", r["log"][0])
+
+    def test_reporting_can_never_break_startup(self):
+        r = run_config(make_config(self.tmp, override={"zackos/theme.lua": 'error("boom")'}), print_raises=True)
+        self.assertEqual(r["entry_ok"], "true")
+        self.assertEqual(r["binds"], self.SAFE_BINDS)
+        self.assertEqual(r["errors"], "theme")
+
     def test_safety_binds_exist_before_any_optional_component_loads(self):
         probe = 'ZTEST_BINDS_AT_THEME_LOAD = #ZTEST_BINDS\nreturn {}\n'
         r = run_config(make_config(self.tmp, override={"zackos/theme.lua": probe}))
@@ -163,8 +289,11 @@ class HyprlandSkeletonBehavior(unittest.TestCase):
 
     def test_negative_control_wrong_order_is_detected(self):
         init = (HYPR / "zackos" / "init.lua").read_text(encoding="utf-8")
-        swapped = init.replace('M.safe = load_component("safe")', "").replace('M.theme = load_component("theme")', 'M.theme = load_component("theme")\nM.safe = load_component("safe")')
+        swapped = init.replace('  M.theme = load_component("theme")\n', "", 1).replace(
+            '  M.safe = load_component("safe")', '  M.theme = load_component("theme")\n  M.safe = load_component("safe")', 1
+        )
         self.assertNotEqual(swapped, init)
+        self.assertLess(swapped.index('load_component("theme")'), swapped.index('load_component("safe")'))
         probe = 'ZTEST_BINDS_AT_THEME_LOAD = #ZTEST_BINDS\nreturn {}\n'
         r = run_config(make_config(self.tmp, override={"zackos/init.lua": swapped, "zackos/theme.lua": probe}))
         self.assertEqual(r["theme_load_saw_binds"], "0", "the order check must be able to fail")
@@ -181,32 +310,67 @@ class HyprlandSkeletonBehavior(unittest.TestCase):
         self.assertEqual(r["binds"], [])
         self.assertEqual(r["errors"], "safe")
 
-    def test_a_broken_init_never_aborts_the_entry_file(self):
-        r = run_config(make_config(self.tmp, override={"zackos/init.lua": 'error("init exploded")'}))
+    def test_a_safety_layer_whose_register_raises_is_contained(self):
+        bad = 'return { register = function() error("register exploded") end }\n'
+        r = run_config(make_config(self.tmp, override={"zackos/safe.lua": bad}))
         self.assertEqual(r["entry_ok"], "true")
+        self.assertEqual(r["errors"], "safe")
+        self.assertEqual(r["theme_loaded"], "true", "optional components still load")
 
-    def test_missing_namespace_never_aborts_the_entry_file(self):
+    # ---- I3: failures of zackos.init itself are visible, never silent, never fatal
+    def assert_startup_failure_is_visible(self, cfg, **kw):
+        r = run_config(cfg, **kw)
+        self.assertEqual(r["entry_ok"], "true", "the entry file must never abort the configuration")
+        self.assertNotEqual(r["startup_error"], "nil", "the failure must be inspectable in ZACKOS_STARTUP_ERROR")
+        self.assertEqual(r["binds"], [])
+        return r
+
+    def test_missing_init_is_reported(self):
+        cfg = make_config(self.tmp, skip=("zackos/init.lua",))
+        r = self.assert_startup_failure_is_visible(cfg)
+        self.assertIn("zackos.init", r["startup_error"])
+        self.assertTrue(any("ZackOS: startup failed" in line for line in r["log"]))
+
+    def test_missing_namespace_is_reported(self):
         cfg = make_config(self.tmp)
         shutil.rmtree(cfg / "zackos")
-        r = run_config(cfg)
-        self.assertEqual(r["entry_ok"], "true")
-        self.assertEqual(r["binds"], [])
+        r = self.assert_startup_failure_is_visible(cfg)
+        self.assertIn("zackos.init", r["startup_error"])
+
+    def test_init_with_a_syntax_error_is_reported(self):
+        r = self.assert_startup_failure_is_visible(make_config(self.tmp, override={"zackos/init.lua": "return {"}))
+        self.assertTrue(any("ZackOS: startup failed" in line for line in r["log"]))
+
+    def test_init_with_a_runtime_error_is_reported(self):
+        r = self.assert_startup_failure_is_visible(make_config(self.tmp, override={"zackos/init.lua": 'error("init exploded")'}))
+        self.assertIn("init exploded", r["startup_error"])
+
+    def test_init_without_a_load_function_is_reported(self):
+        self.assert_startup_failure_is_visible(make_config(self.tmp, override={"zackos/init.lua": "return {}"}))
+
+    def test_startup_failure_reporting_cannot_break_startup(self):
+        self.assert_startup_failure_is_visible(
+            make_config(self.tmp, override={"zackos/init.lua": 'error("init exploded")'}), print_raises=True
+        )
+
+    def test_startup_error_is_cleared_after_a_successful_evaluation(self):
+        cfg = make_config(self.tmp, override={"zackos/init.lua": "return {"})
+        a, b = run_evals(cfg, evals=2, clear_between=True, between=lua_copy("init.good", "init.lua"))
+        self.assertNotEqual(a["startup_error"], "nil")
+        self.assertEqual(a["binds"], [])
+        self.assertEqual(b["startup_error"], "nil")
+        self.assertEqual(b["binds"], self.SAFE_BINDS)
 
     def test_reload_falls_back_to_hyprctl_when_the_dispatcher_is_unavailable(self):
-        harness_variant = HARNESS.replace('    reload_config = function() return "reload_config()" end,\n', "")
-        source = "CONFIG_DIR = %r\n" % str(make_config(self.tmp)) + harness_variant
-        if RUNNER[0] == "cli":
-            proc = subprocess.run([RUNNER[1], "-"], input=source, text=True, capture_output=True)
-            text = proc.stdout
-        else:
-            import lupa  # type: ignore
-
-            lines: list[str] = []
-            lua = lupa.LuaRuntime()
-            lua.globals().print = lambda *a: lines.append(" ".join(str(x) for x in a))
-            lua.execute(source)
-            text = "\n".join(lines)
-        self.assertIn("bind SUPER + SHIFT + R => exec_cmd(hyprctl reload)", text)
+        source = (
+            "CONFIG_DIR = %r\nEVALS = 1\nCLEAR_BETWEEN = true\nPRINT_RAISES = false\nBETWEEN = function() end\n"
+            % str(make_config(self.tmp))
+            + HARNESS.replace('    reload_config = function() return "reload_config()" end,\n', "")
+        )
+        text = lua_support.run_lua(source)
+        self.assertIn("E1 bind SUPER + SHIFT + R => exec_cmd(hyprctl reload)", text)
+        self.assertNotIn("reload_config()", text, "the primary binding must be absent when it is unavailable")
+        self.assertIn("E1 added=3", text)
 
 
 class ManagedLuaStaticChecks(unittest.TestCase):
@@ -248,14 +412,66 @@ class ManagedLuaStaticChecks(unittest.TestCase):
             with self.subTest(file=path.name):
                 self.assertLessEqual(used, verified)
 
-    def test_entry_file_only_requires_the_zackos_namespace_through_pcall(self):
-        code = re.sub(r"(?m)--.*$", "", (HYPR / "hyprland.lua").read_text(encoding="utf-8")).strip()
-        self.assertEqual(code, 'pcall(require, "zackos.init")')
+    def test_entry_file_loads_zackos_only_through_pcall_and_reports_failure(self):
+        code = re.sub(r"(?m)--.*$", "", (HYPR / "hyprland.lua").read_text(encoding="utf-8"))
+        self.assertIn('pcall(function() require("zackos.init").load() end)', code)
+        self.assertIn("ZACKOS_STARTUP_ERROR", code)
+        self.assertNotRegex(code, r"(?<!function\(\) )require\(", "require must only appear inside pcall")
+        self.assertEqual(len(re.findall(r"\brequire\b", code)), 1)
 
     def test_loader_order_is_safe_before_theme(self):
         text = (HYPR / "zackos" / "init.lua").read_text(encoding="utf-8")
         self.assertLess(text.index('load_component("safe")'), text.index('load_component("theme")'))
-        self.assertNotRegex(re.sub(r"(?m)--.*$", "", text), r"(?<!p)call\(require|[^p]require\(\"zackos")
+
+    def test_safe_layer_has_no_side_effects_when_required(self):
+        code = re.sub(r"(?m)--.*$", "", (HYPR / "zackos" / "safe.lua").read_text(encoding="utf-8"))
+        # hl.* may only appear inside register(), never at the top level of the file.
+        before_register = code[: code.index("function M.register()")]
+        self.assertNotIn("hl.", before_register)
+
+
+class EvidenceAndDocumentationWording(unittest.TestCase):
+    """Claims about verification must stay honest (review findings I2, I4, I6)."""
+
+    SAFE = (HYPR / "zackos" / "safe.lua").read_text(encoding="utf-8")
+    DOC = (ROOT / "docs" / "HYPRLAND.md").read_text(encoding="utf-8")
+    ENTRY = (HYPR / "hyprland.lua").read_text(encoding="utf-8")
+
+    def test_no_claim_that_the_reload_fallback_was_seen_working(self):
+        for name, text in (("safe.lua", self.SAFE), ("HYPRLAND.md", self.DOC)):
+            with self.subTest(file=name):
+                self.assertNotRegex(text, r"(?i)seen working|verified working|known to work")
+        self.assertIn("PARSES", self.SAFE)
+
+    def test_reload_call_semantics_are_not_claimed_verified(self):
+        self.assertRegex(self.SAFE, r"NOT verified:.*\n.*reload_config\(\)")
+        self.assertIn("not been verified", self.DOC)
+
+    def test_documentation_separates_verified_names_parsing_and_runtime(self):
+        for marker in ("Verified in M0", "Parsing only", "Not verified"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.DOC)
+
+    def test_module_resolution_claim_about_symlinks_is_corrected(self):
+        self.assertNotRegex(self.DOC, r"resolves .* the same way as `zackos.safe`")
+        self.assertIn("symlink", self.DOC)
+        self.assertRegex(self.DOC, r"(?s)symlink.{0,400}M3")
+
+    def test_kitty_dependency_is_documented(self):
+        self.assertRegex(self.DOC, r"(?is)kitty.{0,200}(installed|must be installed)")
+        self.assertIn("no fallback terminal", self.DOC.lower())
+        self.assertIn("kitty", self.SAFE)
+
+    def test_user_must_edit_their_own_entry_file_and_startup_errors_are_documented(self):
+        self.assertIn("ZACKOS_STARTUP_ERROR", self.DOC)
+        self.assertRegex(self.DOC, r"(?i)nothing loads ZackOS until you")
+        self.assertIn("ZACKOS_STARTUP_ERROR", self.ENTRY)
+
+    def test_reload_behavior_limitation_is_documented(self):
+        self.assertRegex(self.DOC, r"(?is)reload.{0,600}M3")
+
+    def test_lua_requirement_is_documented(self):
+        self.assertIn("sudo dnf install lua", self.DOC)
 
 
 if __name__ == "__main__":
