@@ -2,7 +2,7 @@
 
 > A keyboard-first, Matrix-inspired Linux desktop environment for Fedora, delivered as a reproducible, reversible set of user-level configurations.
 
-**Status: Phases 1 to 4 are merged. Phase 5 (Hyprland) is in progress: M0 (verification) is completed, M1 (Lua theme format) is merged, and M2 (the module skeleton, no desktop behavior yet) is complete on its feature branch and awaiting PR review.** Merged so far: documentation, the design system with generated theme fragments, a tested shell library, a dry-run-by-default module installer, and the terminal experience (Kitty, Zsh prompt, Fastfetch). Hyprland packages are still candidates and COPR operations stay locked. Nothing modifies your system unless you pass `--apply`. See [ROADMAP.md](ROADMAP.md).
+**Status: Phases 1 to 4 are merged. Phase 5 (Hyprland) is in progress: M0 (verification) is completed, M1 (Lua theme format) is merged, and M2 (the module skeleton, no desktop behavior yet) was merged through PR #9, and its review corrections are being propagated to `main` through PR #11 (not yet merged). M3 has not started and is not approved.** Merged so far: documentation, the design system with generated theme fragments, a tested shell library, a dry-run-by-default module installer, and the terminal experience (Kitty, Zsh prompt, Fastfetch). Hyprland packages are still candidates and COPR operations stay locked. Nothing modifies your system unless you pass `--apply`. See [ROADMAP.md](ROADMAP.md).
 
 ## What is ZackOS?
 

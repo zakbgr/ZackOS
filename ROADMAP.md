@@ -8,7 +8,7 @@ Each phase ends with a review. **No phase starts without your approval.** Phases
 | 2 | Design system and shared configuration | Approved |
 | 3 | Package policy, installer foundation, terminal modules | Merged (isolation not complete) |
 | 4 | Terminal experience (Kitty, Zsh prompt, Fastfetch) | Merged |
-| 5 | Hyprland and keyboard shortcuts | In progress (M0 verification and M1 theme format merged; M2 module skeleton awaiting PR review) |
+| 5 | Hyprland and keyboard shortcuts | In progress (M0 verification and M1 theme format merged; M2 skeleton merged via PR #9, its review corrections pending in PR #11; M3 not started) |
 | 6 | Waybar and Rofi | Not started |
 | 7 | Application integration and polish | Not started |
 | 8 | Install, backup, restore automation | Not started |
@@ -46,7 +46,7 @@ Renumbered on 2026-11-27 at the owner's request: Phase 4 is the terminal experie
 **Progress (2026-12-05):**
 - **M0, verification: completed.** Read-only checks ran in disposable Fedora 44 CI containers (workflow run 47320249650). The evidence scripts are retained on the `m0/hyprland-verification` branch (commit `d4ea57b`); GitHub also records that branch as merged into `main` through PR #7 on 2026-12-04, so the scripts exist under `m0/` on `main` as well.
 - **M1, configuration format: merged** (PR #8): Lua-only theme module, generator support for retiring files, documentation.
-- **M2, module skeleton: implementation complete on its feature branch (`feat/m2-hyprland-module`), awaiting PR review.** The `hypr` module (entry file installed only if you have none, loader, recovery keybinds, generated theme), its tests and [docs/HYPRLAND.md](docs/HYPRLAND.md). No desktop behavior, no packages, COPR still locked (ADR 0005).
+- **M2, module skeleton: implementation merged into `main` through PR #9; its review corrections (PR #10, merged only into `feat/m2-hyprland-module`) are being propagated to `main` through PR #11, which is not merged yet, so M2 is not complete until then.** The `hypr` module (entry file installed only if you have none, loader, recovery keybinds, generated theme), its tests and [docs/HYPRLAND.md](docs/HYPRLAND.md). No desktop behavior, no packages, COPR still locked (ADR 0005).
 - **M3: not started.**
 **Exit:** a login into the Hyprland session works and the previous session still works.
 

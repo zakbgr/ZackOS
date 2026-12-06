@@ -8,6 +8,8 @@ import re
 import unittest
 from pathlib import Path
 
+import lua_support
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("render_theme", ROOT / "scripts" / "render-theme.py")
 rt = importlib.util.module_from_spec(_spec)
@@ -213,30 +215,6 @@ class KittyTheme(unittest.TestCase):
             self.assertEqual(values[f"mark{n}_foreground"], bg)
 
 
-def _lua_runner():
-    """Return a callable(source) -> None that raises on Lua errors, or None if no Lua exists."""
-    import shutil
-    import subprocess
-
-    for exe in ("lua5.4", "lua", "luajit"):
-        path = shutil.which(exe)
-        if path:
-            def run(source, path=path):
-                proc = subprocess.run([path, "-"], input=source, text=True, capture_output=True)
-                if proc.returncode != 0:
-                    raise AssertionError(proc.stderr.strip())
-                return proc.stdout
-            return run
-    try:
-        import lupa  # type: ignore
-
-        def run(source):
-            return lupa.LuaRuntime().execute(source)
-        return run
-    except ImportError:
-        return None
-
-
 class HyprlandLuaTheme(unittest.TestCase):
     OUTPUT = ROOT / "modules" / "hypr" / "files" / ".config" / "hypr" / "zackos" / "theme.lua"
     OLD_OUTPUT = ROOT / "modules" / "hypr" / "files" / ".config" / "hypr" / "zackos-theme.conf"
@@ -267,9 +245,6 @@ class HyprlandLuaTheme(unittest.TestCase):
         self.assertNotIn("hl.", text)  # data only: no API calls
 
     def test_lua_syntax_and_palette_consistency(self):
-        run = _lua_runner()
-        if run is None:
-            self.skipTest("no Lua interpreter (lua5.4, lua, luajit or lupa) available")
         palette = rt.load_toml(rt.PALETTE_PATH)
         source = self.OUTPUT.read_text(encoding="utf-8")
         probe = (
@@ -286,21 +261,7 @@ class HyprlandLuaTheme(unittest.TestCase):
             "for _, k in ipairs({'opacity_active','opacity_inactive','animation_fast_ms','animation_normal_ms'}) do\n"
             "  assert(type(t.effects[k]) == 'number', k) print('effects', k, t.effects[k]) end\n"
         )
-        import shutil
-        import subprocess
-
-        exe = next((shutil.which(e) for e in ("lua5.4", "lua", "luajit") if shutil.which(e)), None)
-        if exe:
-            proc = subprocess.run([exe, "-"], input=probe, text=True, capture_output=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            lines = [ln.split("\t") for ln in proc.stdout.strip().splitlines()]
-        else:
-            import lupa  # type: ignore
-
-            lua = lupa.LuaRuntime()
-            lines = []
-            lua.globals().print = lambda *a: lines.append([str(x) for x in a])
-            lua.execute(probe)
+        lines = [ln.split("\t") for ln in lua_support.run_lua(probe).strip().splitlines()]
         colors = {ln[1]: ln[2] for ln in lines if ln[0] == "color"}
         expected = {k: rt.FILTERS["hypr"](v, None) for k, v in palette["colors"].items()}
         expected.update({k: rt.FILTERS["hypr"](v, None) for k, v in palette["semantic"].items()})
@@ -312,11 +273,8 @@ class HyprlandLuaTheme(unittest.TestCase):
         self.assertEqual(geometry["gaps_out"], str(palette["geometry"]["gap_outer"]))
 
     def test_lua_syntax_error_would_be_detected(self):
-        run = _lua_runner()
-        if run is None:
-            self.skipTest("no Lua interpreter available")
-        with self.assertRaises(Exception):
-            run("local t = {")
+        with self.assertRaises(AssertionError):
+            lua_support.run_lua("local t = {")
 
 
 class RetiredOutputs(unittest.TestCase):
