@@ -16,6 +16,9 @@ python3 -I scripts/render-theme.py --check || failed=1
 step "package manifest policy"
 bash scripts/check-packages || failed=1
 
+step "Lua 5.4 interpreter (required: the Hyprland module and theme tests never skip)"
+bash tests/check-lua.sh || failed=1
+
 step "python unit tests"
 python3 -I -m unittest discover -s tests -q || failed=1
 
@@ -26,7 +29,7 @@ done
 
 if command -v shellcheck >/dev/null 2>&1; then
     step "shellcheck"
-    shellcheck -x lib/*.sh scripts/detect-env scripts/check-packages bin/zackos tests/run.sh tests/shell/*.sh tests/fakebin/* tests/dnf5/*.sh tests/terminal/*.sh || failed=1
+    shellcheck -x lib/*.sh scripts/detect-env scripts/check-packages bin/zackos tests/run.sh tests/check-lua.sh tests/shell/*.sh tests/fakebin/* tests/dnf5/*.sh tests/terminal/*.sh || failed=1
 else
     step "shellcheck (skipped: not installed)"
 fi

@@ -8,7 +8,7 @@ Constraint: development happens without access to the target machine. Anything t
 bash tests/run.sh
 ```
 
-This runs: the generated-files sync check, the package manifest check, 30 Python unit tests, the shell tests (log, detect, preflight, backup, pkg, repo, priv, modules, module content, CLI, Zsh prompt) and shellcheck if installed. Everything runs in temporary directories with a fake root, so it never touches your real `$HOME` or system. It needs only `bash`, `python3` (3.11+) and standard coreutils. `shellcheck` is optional.
+This runs: the generated-files sync check, the package manifest check, 30 Python unit tests, the shell tests (log, detect, preflight, backup, pkg, repo, priv, modules, module content, CLI, Zsh prompt) and shellcheck if installed. Everything runs in temporary directories with a fake root, so it never touches your real `$HOME` or system. It needs `bash`, `python3` (3.11+), standard coreutils and **Lua 5.4** (the Hyprland module and the generated Lua theme are tested under a real interpreter; the suite fails with instructions instead of skipping when it is missing: on Fedora `sudo dnf install lua`, ZackOS never installs it for you). `shellcheck` is optional.
 
 In Phase 2 these ran in a generic Linux sandbox (not Fedora, not the ThinkPad) and passed. They have **not** been run on your machine yet; please run them and report the output.
 
