@@ -46,7 +46,7 @@ Renumbered on 2026-11-27 at the owner's request: Phase 4 is the terminal experie
 **Progress (2026-12-05):**
 - **M0, verification: completed.** Read-only checks ran in disposable Fedora 44 CI containers (workflow run 47320249650). The evidence scripts are retained on the `m0/hyprland-verification` branch (commit `d4ea57b`); GitHub also records that branch as merged into `main` through PR #7 on 2026-12-04, so the scripts exist under `m0/` on `main` as well.
 - **M1, configuration format: merged** (PR #8): Lua-only theme module, generator support for retiring files, documentation.
-- **M2, module skeleton: implementation complete on its feature branch (`feat/m2-hyprland-module`), awaiting PR review.** The `hypr` module (entry file installed only if you have none, loader, recovery keybinds, generated theme), its tests and [docs/HYPRLAND.md](docs/HYPRLAND.md). No desktop behavior, no packages, COPR still locked (ADR 0005).
+- **M2, module skeleton: implementation complete on its feature branch (`feat/m2-hyprland-module`), awaiting PR review (PR #9, with review-driven corrections).** The `hypr` module (entry file installed only if you have none, loader, recovery keybinds, generated theme), its tests and [docs/HYPRLAND.md](docs/HYPRLAND.md). No desktop behavior, no packages, COPR still locked (ADR 0005).
 - **M3: not started.**
 **Exit:** a login into the Hyprland session works and the previous session still works.
 

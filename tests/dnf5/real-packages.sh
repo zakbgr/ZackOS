@@ -114,7 +114,8 @@ if [[ "$(getent passwd zuser | cut -d: -f7)" == "${shell_before}" ]]; then recor
 
 echo
 echo "== R6 the full local suite on Fedora 44 (bash/python versions differ from CI Ubuntu)"
-dnf5 -y install python3 git ShellCheck >/dev/null 2>&1
+# lua: tests/check-lua.sh now fails (instead of the Lua tests silently skipping) without Lua 5.4.
+dnf5 -y install python3 git ShellCheck lua >/dev/null 2>&1
 if (cd /home/zuser/zackos && as_user bash tests/run.sh >/tmp/suite.out 2>&1); then record "R6 tests/run.sh on Fedora 44" PASS "$(grep -c passed /tmp/suite.out) shell suites"; else record "R6 tests/run.sh on Fedora 44" FAIL; grep -nE "FAIL|SC[0-9]+|Traceback|Error|error" /tmp/suite.out | head -40; fi
 
 echo
